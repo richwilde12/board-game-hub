@@ -64,6 +64,23 @@
       frame.onload = function () { document.getElementById('msg').style.display = 'none'; };
       frame.src = url;
       document.body.appendChild(frame);
+      // Keeps a few things for the app (scores still waiting to be saved, for example), because an iPhone can clear storage that
+      // belongs to a page inside another page. Only the app inside the frame above, served by Google, can read or change them.
+      window.addEventListener('message', function (e) {
+        var d = e.data, w = e.source, inside = false;
+        if (!d || d.hubKeep !== 1 || !/^https:\/\/[a-z0-9.-]+\.googleusercontent\.com$/.test(e.origin)) return;
+        for (var i = 0; i < 6 && w && w !== window; i++) { if (w === frame.contentWindow) { inside = true; break; } w = w.parent; }
+        if (!inside) return;
+        try {
+          if (d.get) {
+            var all = {};
+            for (var n = 0; n < localStorage.length; n++) { var k = localStorage.key(n); if (k.indexOf('hub:') === 0) { try { all[k.slice(4)] = JSON.parse(localStorage.getItem(k)); } catch (x) {} } }
+            e.source.postMessage({ hubKeep: 1, all: all }, e.origin);
+          } else if (typeof d.set === 'string' && /^[a-z0-9-]{1,40}$/.test(d.set)) {
+            if (d.value === null) localStorage.removeItem('hub:' + d.set); else localStorage.setItem('hub:' + d.set, JSON.stringify(d.value));
+          }
+        } catch (x) { /* storage full or off: the app carries on without it */ }
+      });
       document.getElementById('direct').href = url;
       setTimeout(function () { var h = document.getElementById('hint'); if (h) h.style.display = 'block'; }, 8000);
     })();
