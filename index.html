@@ -60,10 +60,21 @@
       var url = buildAppUrl(APP_URL, location.search);
       var frame = document.createElement('iframe');
       frame.title = 'Universal Board Game Hub';
-      frame.setAttribute('allow', 'clipboard-write; fullscreen');
+      frame.setAttribute('allow', 'clipboard-write; fullscreen; screen-wake-lock; web-share');
       frame.onload = function () { document.getElementById('msg').style.display = 'none'; };
       frame.src = url;
       document.body.appendChild(frame);
+      // Keeps the screen on while a match is being played, when the app asks for it
+      var wantAwake = false, lock = null;
+      function stayAwake() {
+        try {
+          if (wantAwake && !lock && document.visibilityState === 'visible' && navigator.wakeLock) {
+            lock = 1;
+            navigator.wakeLock.request('screen').then(function (l) { lock = l; l.addEventListener('release', function () { lock = null; }); if (!wantAwake) l.release(); }, function () { lock = null; });
+          } else if (!wantAwake && lock && lock.release) { lock.release(); }
+        } catch (x) { /* this browser can't */ }
+      }
+      document.addEventListener('visibilitychange', stayAwake);
       // Keeps a few things for the app (scores still waiting to be saved, for example), because an iPhone can clear storage that
       // belongs to a page inside another page. Only the app inside the frame above, served by Google, can read or change them.
       window.addEventListener('message', function (e) {
@@ -71,6 +82,7 @@
         if (!d || d.hubKeep !== 1 || !/^https:\/\/[a-z0-9.-]+\.googleusercontent\.com$/.test(e.origin)) return;
         for (var i = 0; i < 6 && w && w !== window; i++) { if (w === frame.contentWindow) { inside = true; break; } w = w.parent; }
         if (!inside) return;
+        if (typeof d.awake === 'boolean') { wantAwake = d.awake; stayAwake(); return; }
         try {
           if (d.get) {
             var all = {};
